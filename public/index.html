@@ -25,7 +25,7 @@ button{border:0;border-radius:15px;padding:16px 18px;font:inherit;font-weight:65
 <form id="bookingForm">
 <label for="service">Какая услуга вам нужна?</label><input id="service" name="service" placeholder="Например, маникюр" required maxlength="120">
 <label for="name">Как к вам обращаться?</label><input id="name" name="name" placeholder="Ваше имя" required maxlength="80">
-<label for="datetime">Когда вам удобно?</label><input id="datetime" name="datetime" placeholder="Например, завтра после 15:00" required maxlength="120">
+<label for="datetime">Когда вам удобно?</label><input id="datetime" name="datetime" type="datetime-local" required>
 <button class="primary" id="submitBtn" type="submit">Отправить заявку <span aria-hidden="true">↗</span></button>
 </form><p class="note">Отправляя заявку, вы соглашаетесь передать указанные данные администратору для связи. Это не является подтверждением записи.</p>
 <div class="success" id="success"><div class="check">✓</div><h2>Заявка отправлена</h2><p>Администратор получил ваши пожелания и скоро свяжется с вами.</p></div>
@@ -33,9 +33,12 @@ button{border:0;border-radius:15px;padding:16px 18px;font:inherit;font-weight:65
 </main>
 <script>
 const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();
+const dateInput=document.getElementById('datetime');
+const localNow=new Date();localNow.setMinutes(localNow.getMinutes()-localNow.getTimezoneOffset());
+dateInput.min=new Date(localNow.getTime()-localNow.getSeconds()*1000).toISOString().slice(0,16);
 const form=document.getElementById('bookingForm'),btn=document.getElementById('submitBtn');
 form.addEventListener('submit',async e=>{e.preventDefault();btn.disabled=true;btn.textContent='Отправляем…';
-try{const payload={service:form.service.value.trim(),name:form.name.value.trim(),datetime:form.datetime.value.trim(),initData:tg?.initData||''};
+try{const chosen=new Date(dateInput.value);if(!dateInput.value||Number.isNaN(chosen.getTime())||chosen<=new Date())throw new Error('Выберите будущую дату и время.');const payload={service:form.service.value.trim(),name:form.name.value.trim(),datetime:chosen.toISOString(),initData:tg?.initData||''};
 const r=await fetch('/api/booking',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
 const data=await r.json();if(!r.ok)throw new Error(data.error||'Не удалось отправить заявку');
 form.style.display='none';document.querySelector('.step').style.display='none';document.querySelector('.note').style.display='none';document.getElementById('success').style.display='block';tg?.HapticFeedback?.notificationOccurred('success');
