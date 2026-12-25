@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: aurora-ai
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OWNER_TELEGRAM_ID
+        value: "8617671335"
+      - key: GROQ_MODEL
+        value: llama-3.3-70b-versatile
+      - key: SALON_NAME
+        value: Наш салон
