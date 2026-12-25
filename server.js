@@ -28,6 +28,19 @@ const ai = new OpenAI({
 });
 
 const bot = new TelegramBot(process.env.TELEGRAM_BOT_TOKEN, { polling: true });
+const mainKeyboard = {
+  reply_markup: {
+    keyboard: [[{ text: "📝 Записаться" }], [{ text: "ℹ️ О салоне" }]],
+    resize_keyboard: true,
+    is_persistent: true
+  }
+};
+bot.setMyCommands([
+  { command: "start", description: "Открыть меню" },
+  { command: "book", description: "Записаться на услугу" },
+  { command: "info", description: "Информация о записи" },
+  { command: "cancel", description: "Отменить заполнение" }
+]).catch((error) => console.error("Telegram commands setup failed:", error.message));
 const app = express();
 app.use(express.json({ limit: "20kb" }));
 app.use(express.static(path.join(__dirname, "public"), {
@@ -129,22 +142,35 @@ const systemPrompt = `Ты — вежливый онлайн-администр�
 Ты не подтверждаешь запись самостоятельно — только передаёшь заявку администратору.
 Если клиент хочет записаться, попроси услугу, имя и желаемые дату/время. Затем предложи отправить заявку.`;
 
-bot.onText(/^\/start$/, async (msg) => {
+bot.onText(/^\/start(?:@\\w+)?$/, async (msg) => {
   sessions.delete(msg.chat.id);
   await bot.sendMessage(msg.chat.id,
-    `Здравствуйте! Я виртуальный администратор «${SALON_NAME}» ✨\n\nМогу ответить на вопросы или принять заявку на запись.\n\nЧтобы оставить заявку, нажмите /book.`);
+    `Здравствуйте! Я виртуальный администратор «${SALON_NAME}» ✨\\n\\nНажмите кнопку «📝 Записаться» ниже или используйте команду /book. Я помогу оставить заявку администратору.`,
+    mainKeyboard);
 });
-
 bot.onText(/^\/info$/, async (msg) => {
   await bot.sendMessage(msg.chat.id,
     "Я помогу с вопросами и передам администратору заявку на запись.\nКоманды: /book — записаться, /cancel — отменить заполнение, /start — начать.");
 });
 
-bot.onText(/^\/book$/, async (msg) => {
-  sessions.set(msg.chat.id, { step: "service", data: {} });
-  await bot.sendMessage(msg.chat.id, "На какую услугу хотите записаться?");
+async function beginBooking(chatId) {
+  sessions.set(chatId, { step: "service", data: {} });
+  await bot.sendMessage(chatId, "На какую услугу хотите записаться?", mainKeyboard);
+}
+
+bot.onText(/^\/book(?:@\\w+)?$/, async (msg) => {
+  await beginBooking(msg.chat.id);
 });
 
+bot.onText(/^📝\\s*Записаться$/, async (msg) => {
+  await beginBooking(msg.chat.id);
+});
+
+bot.onText(/^ℹ️\\s*О салоне$/, async (msg) => {
+  await bot.sendMessage(msg.chat.id,
+    "Я помогу узнать информацию и передам вашу заявку администратору. Чтобы записаться, нажмите «📝 Записаться».",
+    mainKeyboard);
+});
 bot.onText(/^\/cancel$/, async (msg) => {
   sessions.delete(msg.chat.id);
   await bot.sendMessage(msg.chat.id, "Заполнение заявки отменено. Если понадобится помощь — напишите.");
