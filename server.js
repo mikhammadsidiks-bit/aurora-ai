@@ -3,6 +3,7 @@ const TelegramBot = require("node-telegram-bot-api");
 const OpenAI = require("openai");
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 
 const required = ["TELEGRAM_BOT_TOKEN", "GROQ_API_KEY", "OWNER_TELEGRAM_ID"];
 for (const key of required) {
@@ -28,13 +29,35 @@ const ai = new OpenAI({
 
 const bot = new TelegramBot(process.env.TELEGRAM_BOT_TOKEN, { polling: true });
 const app = express();
-app.get("/", (_req, res) => res.status(200).send("AURORA AI is running"));
+app.use(express.json({ limit: "20kb" }));
+app.use(express.static(path.join(__dirname, "public")));
+app.get("/", (_req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
 app.get("/health", (_req, res) => res.status(200).json({ ok: true, service: "aurora-ai" }));
-const PORT = Number(process.env.PORT || 3000);
-app.listen(PORT, "0.0.0.0", () => console.log(`Health server listening on ${PORT}`));
 
-const sessions = new Map();
-const history = new Map();
+function verifyTelegramInitData(initData) {
+  if (!initData || typeof initData !== "string") return null;
+  const params = new URLSearchParams(initData);
+  const hash = params.get("hash");
+  if (!hash) return null;
+  params.delete("hash");
+  const dataCheckString = [...params.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) => `${key}=${value}`)
+    .join("\n");
+  const secretKey = crypto.createHmac("sha256", "WebAppData")
+    .update(process.env.TELEGRAM_BOT_TOKEN).digest();
+  const calculated = crypto.createHmac("sha256", secretKey)
+    .update(dataCheckString).digest("hex");
+  const a = Buffer.from(calculated, "hex");
+  const b = Buffer.from(hash, "hex");
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  const authDate = Number(params.get("auth_date"));
+  if (!authDate || Math.abs(Date.now() / 1000 - authDate) > 86400) return null;
+  try {
+    const user = JSON.parse(params.get("user") || "{}");
+    return user.id ? user : null;
+  } catch { return null; }
+}
 
 function readBookings() {
   try { return JSON.parse(fs.readFileSync(BOOKINGS_FILE, "utf8")); }
@@ -46,6 +69,40 @@ function saveBooking(booking) {
   fs.writeFileSync(BOOKINGS_FILE, JSON.stringify(bookings, null, 2), "utf8");
 }
 
+app.post("/api/booking", async (req, res) => {
+  try {
+    const user = verifyTelegramInitData(req.body?.initData);
+    if (!user) return res.status(401).json({ error: "Откройте форму через Telegram-бота." });
+    const service = String(req.body.service || "").trim().slice(0, 120);
+    const name = String(req.body.name || "").trim().slice(0, 80);
+    const datetime = String(req.body.datetime || "").trim().slice(0, 120);
+    if (!service || !name || !datetime) {
+      return res.status(400).json({ error: "Заполните все поля." });
+    }
+    const booking = {
+      id: Date.now(),
+      service, name, datetime,
+      telegramUserId: String(user.id),
+      username: user.username || null,
+      status: "pending",
+      createdAt: new Date().toISOString()
+    };
+    saveBooking(booking);
+    await bot.sendMessage(OWNER_ID,
+      `🔔 Новая заявка AURORA AI\nУслуга: ${service}\nИмя: ${name}\nЖелаемое время: ${datetime}\nTelegram ID клиента: ${user.id}`);
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error("Booking submission failed:", error.message);
+    return res.status(500).json({ error: "Не удалось отправить заявку. Попробуйте позже." });
+  }
+});
+
+const PORT = Number(process.env.PORT || 3000);
+app.listen(PORT, "0.0.0.0", () => console.log(`AURORA AI listening on ${PORT}`));
+
+const sessions = new Map();
+const history = new Map();
+
 const systemPrompt = `Ты — вежливый онлайн-администратор салона «${SALON_NAME}».
 Отвечай на русском языке, коротко и доброжелательно.
 Помогай клиентам узнать об услугах и подготовить заявку на запись.
@@ -53,23 +110,23 @@ const systemPrompt = `Ты — вежливый онлайн-администр�
 Ты не подтверждаешь запись самостоятельно — только передаёшь заявку администратору.
 Если клиент хочет записаться, попроси услугу, имя и желаемые дату/время. Затем предложи отправить заявку.`;
 
-bot.onText(/^\/start$/, async (msg) => {
+bot.onText(/^\\/start$/, async (msg) => {
   sessions.delete(msg.chat.id);
   await bot.sendMessage(msg.chat.id,
     `Здравствуйте! Я виртуальный администратор «${SALON_NAME}» ✨\n\nМогу ответить на вопросы или принять заявку на запись.\n\nЧтобы оставить заявку, нажмите /book.`);
 });
 
-bot.onText(/^\/info$/, async (msg) => {
+bot.onText(/^\\/info$/, async (msg) => {
   await bot.sendMessage(msg.chat.id,
     "Я помогу с вопросами и передам администратору заявку на запись.\nКоманды: /book — записаться, /cancel — отменить заполнение, /start — начать.");
 });
 
-bot.onText(/^\/book$/, async (msg) => {
+bot.onText(/^\\/book$/, async (msg) => {
   sessions.set(msg.chat.id, { step: "service", data: {} });
   await bot.sendMessage(msg.chat.id, "На какую услугу хотите записаться?");
 });
 
-bot.onText(/^\/cancel$/, async (msg) => {
+bot.onText(/^\\/cancel$/, async (msg) => {
   sessions.delete(msg.chat.id);
   await bot.sendMessage(msg.chat.id, "Заполнение заявки отменено. Если понадобится помощь — напишите.");
 });
