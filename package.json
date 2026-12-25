@@ -1,0 +1,18 @@
+{
+  "name": "aurora-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Telegram AI receptionist for beauty salons, powered by Groq",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "node-telegram-bot-api": "^0.66.0",
+    "openai": "^4.77.0"
+  }
+}
