@@ -79,6 +79,12 @@ app.post("/api/booking", async (req, res) => {
     if (!service || !name || !datetime) {
       return res.status(400).json({ error: "Заполните все поля." });
     }
+    const appointmentTime = new Date(datetime);
+    if (!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(datetime)
+      || Number.isNaN(appointmentTime.getTime())
+      || appointmentTime <= new Date()) {
+      return res.status(400).json({ error: "Выберите корректную дату и время в будущем." });
+    }
     const booking = {
       id: Date.now(),
       service, name, datetime,
