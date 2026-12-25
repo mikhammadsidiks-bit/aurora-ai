@@ -110,23 +110,23 @@ const systemPrompt = `Ты — вежливый онлайн-администр�
 Ты не подтверждаешь запись самостоятельно — только передаёшь заявку администратору.
 Если клиент хочет записаться, попроси услугу, имя и желаемые дату/время. Затем предложи отправить заявку.`;
 
-bot.onText(/^\\/start$/, async (msg) => {
+bot.onText(/^\/start$/, async (msg) => {
   sessions.delete(msg.chat.id);
   await bot.sendMessage(msg.chat.id,
     `Здравствуйте! Я виртуальный администратор «${SALON_NAME}» ✨\n\nМогу ответить на вопросы или принять заявку на запись.\n\nЧтобы оставить заявку, нажмите /book.`);
 });
 
-bot.onText(/^\\/info$/, async (msg) => {
+bot.onText(/^\/info$/, async (msg) => {
   await bot.sendMessage(msg.chat.id,
     "Я помогу с вопросами и передам администратору заявку на запись.\nКоманды: /book — записаться, /cancel — отменить заполнение, /start — начать.");
 });
 
-bot.onText(/^\\/book$/, async (msg) => {
+bot.onText(/^\/book$/, async (msg) => {
   sessions.set(msg.chat.id, { step: "service", data: {} });
   await bot.sendMessage(msg.chat.id, "На какую услугу хотите записаться?");
 });
 
-bot.onText(/^\\/cancel$/, async (msg) => {
+bot.onText(/^\/cancel$/, async (msg) => {
   sessions.delete(msg.chat.id);
   await bot.sendMessage(msg.chat.id, "Заполнение заявки отменено. Если понадобится помощь — напишите.");
 });
